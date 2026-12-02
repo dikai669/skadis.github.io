@@ -1,120 +1,237 @@
-const CATEGORIES = [
-  { id: 'bin', code: 'A', label: 'Контейнеры', title: 'Короба и контейнеры' },
-  { id: 'hook', code: 'B', label: 'Крючки', title: 'Крючки' },
-  { id: 'holder', code: 'C', label: 'Держатели', title: 'Держатели' },
-  { id: 'accessory', code: 'D', label: 'Аксессуары', title: 'Аксессуары' }
-];
-const money = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 });
-const decimal = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+(function () {
+  'use strict';
 
-function priceFor(model) {
-  const roundedHours = Math.ceil(Number(model.time_h || 0) * 2 - 1e-9) / 2;
-  return Number(model.price_rub ?? ((model.weight_g * 3 + roundedHours * 100) * 1.25));
-}
-function trustedUrl(value, allowedHost) {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' && allowedHost(url.hostname) ? url.href : '';
-  } catch {
-    return '';
+  const PAGE_STEP = 72;
+
+  let data = { categories: [], items: [] };
+  let itemsById = new Map();
+
+  let activeCategory = 'all';
+  let searchQuery = '';
+  let sortMode = 'default';
+  let visibleLimit = PAGE_STEP;
+
+  const tabsEl = document.getElementById('categoryTabs');
+  const searchEl = document.getElementById('searchInput');
+  const sortEl = document.getElementById('sortSelect');
+  const gridEl = document.getElementById('catalogGrid');
+  const metaEl = document.getElementById('resultsMeta');
+  const loadMoreWrap = document.getElementById('loadMoreWrap');
+  const loadMoreBtn = document.getElementById('loadMoreBtn');
+
+  const lbBackdrop = document.getElementById('lbBackdrop');
+  const lbCloseBtn = document.getElementById('lbCloseBtn');
+  const lbImg = document.getElementById('lbImg');
+  const lbTitle = document.getElementById('lbTitle');
+  const lbPrice = document.getElementById('lbPrice');
+  const lbSize = document.getElementById('lbSize');
+  const lbNote = document.getElementById('lbNote');
+
+  function formatRub(n) {
+    if (n === null || n === undefined) return 'Цену уточняйте';
+    return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽';
   }
-}
-function makerWorldPage(model) {
-  return trustedUrl(model.url, host => host === 'makerworld.com' || host.endsWith('.makerworld.com'));
-}
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, ch => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  })[ch]);
-}
-function imageMarkup(model, category) {
-  const src = trustedUrl(model.image, host => host === 'makerworld.bblmw.com' || host.endsWith('.bblmw.com'));
-  return `<div class="product-image-wrap">
-    <img class="product-image" src="${escapeHtml(src)}" alt="${escapeHtml(model.title)}" loading="lazy" decoding="async">
-    <span class="category-chip">${category.code} · ${category.label}</span>
-  </div>`;
-}
-function variantNote(model) {
-  if (model.variant_note) {
-    return `<p class="variant-note">${escapeHtml(model.variant_note)}</p>`;
-  }
-  if (model.selected_size) {
-    return `<p class="variant-note">Есть другие размеры или варианты. Цена рассчитана для выбранного минимального варианта: ${escapeHtml(model.selected_size)}.</p>`;
-  }
-  if (model.multiSizes) {
-    return '<p class="variant-note">У модели есть несколько вариантов, но профиль не показывает отдельный вес каждого размера; проверьте исходную карточку MakerWorld.</p>';
-  }
-  return '';
-}
-function cardMarkup(model, category, sequence) {
-  const numericPrice = priceFor(model);
-  const price = numericPrice < 150 ? 'По запросу' : money.format(numericPrice);
-  const link = escapeHtml(makerWorldPage(model));
-  const itemCode = `${category.code}${sequence}`;
-  return `<article class="product-card">
-    ${imageMarkup(model, category)}
-    <div class="product-body">
-      <div class="product-title-row">
-        <span class="model-code" aria-label="Код позиции ${itemCode}">${itemCode}</span>
-        <a class="product-title" href="${link}" target="_blank" rel="noopener noreferrer">${escapeHtml(model.title)}</a>
-      </div>
-      ${variantNote(model)}
-      <div class="metrics">
-        <div class="metric"><span>Вес</span><strong>${decimal.format(model.weight_g)} г</strong></div>
-        <div class="metric"><span>Система</span><strong>SKÅDIS</strong></div>
-      </div>
-      <div class="price-row">
-        <span class="price-label">${numericPrice < 150 ? 'Стоимость' : 'Расчётная цена'}</span>
-        <strong class="price${numericPrice < 150 ? ' price-on-request' : ''}">${price}</strong>
-      </div>
-      <a class="card-link" href="${link}" target="_blank" rel="noopener noreferrer">Открыть на MakerWorld <span aria-hidden="true">↗</span></a>
-    </div>
-  </article>`;
-}
-function sectionMarkup(category, models) {
-  const items = models
-    .filter(model => model.category === category.id)
-    .slice()
-    .sort((a, b) => priceFor(a) - priceFor(b) || a.title.localeCompare(b.title, 'ru'));
-  return `<section class="category-section" id="section-${category.id}" aria-labelledby="heading-${category.id}">
-    <div class="category-section-heading">
-      <div><p class="eyebrow">${category.code} · ${category.label.toLocaleUpperCase('ru')}</p><h3 id="heading-${category.id}">${category.title}</h3></div>
-      <span class="section-count">${items.length} позиций · от дешёвых к дорогим</span>
-    </div>
-    <div class="product-grid">${items.map((model, index) => cardMarkup(model, category, index + 1)).join('')}</div>
-  </section>`;
-}
-function renderSourceNote(data) {
-  const countByCategory = Object.fromEntries(CATEGORIES.map(category => [
-    category.id, data.models.filter(model => model.category === category.id).length
-  ]));
-  const coverage = [
-    `контейнеры — ${countByCategory.bin}/100`,
-    `крючки — ${countByCategory.hook}/100`,
-    `держатели — ${countByCategory.holder}/100`,
-    `аксессуары — ${countByCategory.accessory}/100`
-  ].join(' · ');
-  const unresolved = Array.isArray(data.profileAudit?.unresolved) ? data.profileAudit.unresolved.length : 0;
-  const caveat = unresolved ? ` Для ${unresolved} моделей MakerWorld не предоставил отдельный вес минимального размера; карточки помечены.` : '';
-  document.querySelector('#source-note').textContent = `Срез MakerWorld от ${data.capturedAt}. В каталоге: ${coverage}. Модели тяжелее 500 г исключены. Для вариантов цена рассчитана по выбранному размеру или профилю MakerWorld; дополнительные размеры указаны в карточке.${caveat} Цены ориентировочные.`;
-}
-async function init() {
-  const loading = document.querySelector('#loading-message');
-  try {
-    const response = await fetch('./catalog.json');
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    for (const category of CATEGORIES) {
-      const count = data.models.filter(model => model.category === category.id).length;
-      document.querySelector(`#count-${category.id}`).textContent = count.toLocaleString('ru-RU');
+
+  function renderTabs() {
+    const counts = { all: data.items.length };
+    for (const c of data.categories) counts[c.id] = 0;
+    for (const it of data.items) {
+      counts[it.category] = (counts[it.category] || 0) + 1;
     }
-    document.querySelector('#category-sections').innerHTML = CATEGORIES.map(category => sectionMarkup(category, data.models)).join('');
-    renderSourceNote(data);
-    loading.hidden = true;
-  } catch (error) {
-    loading.textContent = 'Не удалось загрузить каталог. Обновите страницу или попробуйте позже.';
-    console.error(error);
-  }
-}
 
-init();
+    const tabs = [{ id: 'all', name: 'Все' }, ...data.categories];
+    tabsEl.innerHTML = tabs
+      .map((t) => {
+        const cls = t.id === activeCategory ? 'tab-btn active' : 'tab-btn';
+        return `<button type="button" class="${cls}" data-cat="${t.id}">
+          <span>${t.name}</span>
+          <span class="cnt">${counts[t.id] || 0}</span>
+        </button>`;
+      })
+      .join('');
+  }
+
+  function getFilteredItems() {
+    const q = searchQuery.trim().toLowerCase();
+    let list = data.items.filter((it) => {
+      if (activeCategory !== 'all' && it.category !== activeCategory) return false;
+      if (
+        q &&
+        !it.code.toLowerCase().includes(q) &&
+        !it.id.toLowerCase().includes(q) &&
+        !(it.size || '').toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (sortMode === 'price_asc') {
+      list = [...list].sort((a, b) => {
+        if (a.priceUnknown && b.priceUnknown) return 0;
+        if (a.priceUnknown) return 1;
+        if (b.priceUnknown) return -1;
+        return a.price - b.price;
+      });
+    } else if (sortMode === 'price_desc') {
+      list = [...list].sort((a, b) => {
+        if (a.priceUnknown && b.priceUnknown) return 0;
+        if (a.priceUnknown) return 1;
+        if (b.priceUnknown) return -1;
+        return b.price - a.price;
+      });
+    }
+    return list;
+  }
+
+  function renderGrid() {
+    const filtered = getFilteredItems();
+    const shown = filtered.slice(0, visibleLimit);
+
+    metaEl.innerHTML = `Показано: <strong>${shown.length}</strong> из <strong>${filtered.length}</strong>`;
+
+    if (shown.length === 0) {
+      gridEl.innerHTML = `<div class="empty-results">По вашему запросу ничего не найдено.</div>`;
+      loadMoreWrap.hidden = true;
+      return;
+    }
+
+    gridEl.innerHTML = shown
+      .map((it) => {
+        const imgSrc = it.img || '';
+        const fbSrc = it.imgFallback || '';
+        const priceHtml = it.priceUnknown
+          ? `<div class="model-price price-unknown">Цену уточняйте</div>`
+          : `<div class="model-price">${formatRub(it.price)}</div>`;
+        const sizeHtml = it.size ? `<div class="model-size">${it.size}</div>` : '';
+        const noteHtml = it.note ? `<div class="min-model-note">${it.note}</div>` : '';
+
+        return `<article class="card">
+          <div class="card-media" data-lightbox="${it.id}">
+            <img src="${imgSrc}" data-fb="${fbSrc}" alt="${it.code}" loading="lazy" referrerpolicy="no-referrer" />
+            <span class="code-chip-overlay">${it.code}</span>
+          </div>
+          <div class="card-body">
+            <div class="card-top-row">
+              <div class="model-code">${it.code}</div>
+              <div class="price-block">
+                ${priceHtml}
+                ${sizeHtml}
+              </div>
+            </div>
+            ${noteHtml}
+          </div>
+        </article>`;
+      })
+      .join('');
+
+    if (filtered.length > visibleLimit) {
+      loadMoreWrap.hidden = false;
+      loadMoreBtn.textContent = `Показать ещё (${filtered.length - visibleLimit})`;
+    } else {
+      loadMoreWrap.hidden = true;
+    }
+  }
+
+  // Fallback handler if WebP resize fails on a specific image
+  document.addEventListener(
+    'error',
+    (e) => {
+      const img = e.target;
+      if (img && img.tagName === 'IMG') {
+        const fb = img.getAttribute('data-fb');
+        if (fb && img.src !== fb) {
+          img.src = fb;
+        }
+      }
+    },
+    true
+  );
+
+  function openLightbox(itemId) {
+    const it = itemsById.get(itemId);
+    if (!it) return;
+    lbImg.setAttribute('data-fb', it.imgFallback || '');
+    lbImg.src = it.img || it.imgFallback || '';
+    lbImg.alt = it.code;
+    lbTitle.textContent = it.code;
+    lbPrice.textContent = it.priceUnknown ? 'Цену уточняйте' : formatRub(it.price);
+    lbPrice.className = it.priceUnknown ? 'model-price price-unknown' : 'model-price';
+
+    if (it.size) {
+      lbSize.hidden = false;
+      lbSize.textContent = `Размер: ${it.size}`;
+    } else {
+      lbSize.hidden = true;
+    }
+
+    if (it.note) {
+      lbNote.hidden = false;
+      lbNote.textContent = it.note;
+    } else {
+      lbNote.hidden = true;
+    }
+
+    lbBackdrop.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeLightbox() {
+    lbBackdrop.hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  tabsEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cat]');
+    if (!btn) return;
+    activeCategory = btn.getAttribute('data-cat');
+    visibleLimit = PAGE_STEP;
+    renderTabs();
+    renderGrid();
+  });
+
+  searchEl.addEventListener('input', () => {
+    searchQuery = searchEl.value;
+    visibleLimit = PAGE_STEP;
+    renderGrid();
+  });
+
+  sortEl.addEventListener('change', () => {
+    sortMode = sortEl.value;
+    renderGrid();
+  });
+
+  loadMoreBtn.addEventListener('click', () => {
+    visibleLimit += PAGE_STEP;
+    renderGrid();
+  });
+
+  gridEl.addEventListener('click', (e) => {
+    const media = e.target.closest('[data-lightbox]');
+    if (!media) return;
+    openLightbox(media.getAttribute('data-lightbox'));
+  });
+
+  lbCloseBtn.addEventListener('click', closeLightbox);
+  lbBackdrop.addEventListener('click', (e) => {
+    if (e.target === lbBackdrop) closeLightbox();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !lbBackdrop.hidden) closeLightbox();
+  });
+
+  fetch('./catalog.json')
+    .then((r) => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
+    .then((loaded) => {
+      data = loaded;
+      itemsById = new Map(data.items.map((it) => [it.id, it]));
+      renderTabs();
+      renderGrid();
+    })
+    .catch((err) => {
+      metaEl.textContent = 'Не удалось загрузить catalog.json: ' + err.message;
+    });
+})();

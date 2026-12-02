@@ -1,55 +1,61 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f6f2">
-  <meta name="description" content="Каталог моделей IKEA SKÅDIS с фотографиями, ссылками и расчётной стоимостью.">
-  <title>SKÅDIS Print Catalog — каталог моделей</title>
-  <link rel="icon" href="./skadis-icon.svg" type="image/webp">
-  <link rel="stylesheet" href="./styles.css">
-  <script defer src="./app.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f4f5f7" />
+  <title>Каталог моделей SKÅDIS</title>
+  <link rel="icon" href="./skadis-icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="./" aria-label="Каталог SKÅDIS — главная">
-      <img class="brand-mark" src="./skadis-icon.svg" alt="" width="46" height="46">
-      <span class="brand-name">SKÅDIS<span>PRINT CATALOG</span></span>
-    </a>
-    <a class="source-link" href="https://makerworld.com/en/search/models?keyword=skadis" target="_blank" rel="noopener noreferrer">Источник: MakerWorld <span aria-hidden="true">↗</span></a>
-  </header>
-
-  <main>
-    <section class="intro" aria-labelledby="page-title">
-      <div class="intro-copy">
-        <p class="eyebrow"><span class="eyebrow-dot"></span> МОДЕЛИ ДЛЯ ПЕЧАТИ · IKEA SKÅDIS</p>
-        <h1 id="page-title">Найди подходящую<br><span>деталь для SKÅDIS.</span></h1>
-        <p class="intro-text">Модели для организации пространства на IKEA SKÅDIS — по категориям, с фотографиями и ссылками на MakerWorld.</p>
+  <nav class="controls-bar" aria-label="Категории и фильтры">
+    <div class="container controls-inner">
+      <div class="tabs" id="categoryTabs"></div>
+      <div class="filters-right">
+        <input
+          type="search"
+          id="searchInput"
+          class="search-input"
+          placeholder="Поиск по номеру или размеру..."
+          aria-label="Поиск по номеру или размеру"
+        />
+        <select id="sortSelect" class="sort-select" aria-label="Сортировка по цене">
+          <option value="default">По порядку номеров</option>
+          <option value="price_asc">Сначала дешевле</option>
+          <option value="price_desc">Сначала дороже</option>
+        </select>
       </div>
-    </section>
+    </div>
+  </nav>
 
-    <section class="catalog" aria-label="Каталог моделей">
-      <div class="catalog-heading">
-        <div>
-          <p class="eyebrow">КАТАЛОГ</p>
-          <h2>Все позиции</h2>
-        </div>
-      </div>
-
-      <p class="category-nav-label">Перейти к категории</p>
-      <nav class="category-nav" aria-label="Переход к разделу каталога">
-        <a class="category-nav-link" href="#section-bin">A — Контейнеры <span class="category-nav-count" id="count-bin">—</span></a>
-        <a class="category-nav-link" href="#section-hook">B — Крючки <span class="category-nav-count" id="count-hook">—</span></a>
-        <a class="category-nav-link" href="#section-holder">C — Держатели <span class="category-nav-count" id="count-holder">—</span></a>
-        <a class="category-nav-link" href="#section-accessory">D — Аксессуары <span class="category-nav-count" id="count-accessory">—</span></a>
-      </nav>
-
-      <p id="loading-message" class="results-summary">Загружаю каталог…</p>
-      <div id="category-sections" class="category-sections"></div>
-      <div class="source-note" id="source-note"></div>
-    </section>
+  <main class="container catalog-section">
+    <div class="results-meta" id="resultsMeta">Загрузка каталога...</div>
+    <div class="grid" id="catalogGrid"></div>
+    <div class="load-more-wrap" id="loadMoreWrap" hidden>
+      <button type="button" class="btn-load-more" id="loadMoreBtn">Показать ещё</button>
+    </div>
   </main>
 
-  <footer class="site-footer"><span>SKÅDIS Print Catalog</span><span>Данные и изображения моделей принадлежат авторам на MakerWorld.</span></footer>
+  <div class="backdrop" id="lbBackdrop" hidden>
+    <div class="lightbox-box" role="dialog" aria-modal="true">
+      <button type="button" class="lb-close" id="lbCloseBtn" aria-label="Закрыть">×</button>
+      <div class="lightbox-stage">
+        <img id="lbImg" src="" alt="" referrerpolicy="no-referrer" />
+      </div>
+      <div class="lightbox-footer">
+        <div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <span class="model-code" id="lbTitle"></span>
+            <span class="model-price" id="lbPrice"></span>
+          </div>
+          <div class="model-size" id="lbSize" style="margin-top:4px;" hidden></div>
+          <div class="min-model-note" id="lbNote" style="margin-top:6px;" hidden></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="./app.js"></script>
 </body>
 </html>
